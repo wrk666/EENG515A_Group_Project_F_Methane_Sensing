@@ -119,4 +119,3 @@ class EmgrEstimator():
             "detW":  np.linalg.det(W + self.ew_ * np.eye(2))
         }
 
-
