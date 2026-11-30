@@ -10,7 +10,7 @@ import numpy as np
 
 from Ruikun_Sensing.ParticleClass import Particle
 from Ruikun_Sensing.GridCellClass import GridCell
-from Ruikun_Sensing.SrmEstimator import SrmEstimator
+from Kevin_RLS.SrmEstimator import SrmEstimator
 from Ruikun_Sensing.EmgrEstimator import EmgrEstimator
 from Ruikun_Sensing.QMetrics import q_metrics, print_q_report
 # from main import (SOURCE_XY, Q_TRUE, WIND, MEAS_Z, X_MIN, X_MAX, Y_MIN, Y_MAX,
@@ -169,7 +169,7 @@ def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None):
         y_raw = y_clean + NOISE_SIGMA_PPM * rng.standard_normal()
         # 2. TODO: denoise it (Skylor's part): see the DENOISER INTERFACE above
         y = denoiser.update(y_raw)
-        # 3. TODO: update Q_hat (RLS) with it: Kevin's part, you can refer to function "rlsUpdate" in SrmEstimator.py
+        # 3. TODO: update Q_hat (RLS) with it: Kevin's part, see the function "rlsUpdate_old" in Kevin_RLS/SrmEstimator.py
         srm.rlsUpdate(srm.getCachedSrm(xm, WIND), y)
         visit_map[int(xm[0] // 2), int(xm[1] // 2)] += 1
         if y > DETECT_PPM:
