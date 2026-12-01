@@ -165,9 +165,6 @@ def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None):
     anchor_xy, anchor_y = None, -np.inf
     log = {"pos": [], "y_clean": [], "y_raw": [], "y": [], "q_sum": [], "q_argmax": [], "q_neigh": [], "loc": [], "q_neigh_rel_err": []}   # y = what the estimator sees
 
-    if policy == "svd":
-        measurement_rows = np.empty((n_steps, len(cand)))
-
     for k in range(n_steps):
         # 1. one new noisy sample at the current position [ppm]
         y_clean = p.getTrueOutput(xm, WIND)                         # truth: for evaluation only
@@ -177,8 +174,6 @@ def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None):
         # 3. TODO: update Q_hat (RLS) with it: Kevin's part, you can refer to function "rlsUpdate" in SrmEstimator.py
         row = srm.getCachedSrm(xm, WIND)
         srm.rlsUpdate(row, y)
-        if policy == "svd":
-            measurement_rows[k] = row.ravel()
         visit_map[int(xm[0] // 2), int(xm[1] // 2)] += 1
         if y > DETECT_PPM:
             detected = True
@@ -194,16 +189,6 @@ def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None):
         # 4. TODO: Path planning: choose the next position (Alex's part, you can refer to "SrmEstimator.py")
         # Ruikun's comment: EMGR is the matrix that guides our path planning(2x2 matrix in EmgrEstimator.py),
         # while svd is only a method which uses W. Do SVD to W, then calculate the score in the compute_score() in EmgrEstimator.py
-        '''if policy == "svd" and detected and k + 1 < n_steps:
-            xm, _ = choose_next_position(
-                measurement_rows[: k + 1],
-                xm,
-                MOVES,
-                predict_row=lambda point: srm.getCachedSrm(point, WIND),
-                bounds=((X_MIN, Y_MIN), (X_MAX, Y_MAX)),
-                penalty=lambda point: boundary_and_visit(point, visit_map),
-            )
-        '''
         if policy.startswith("emgr") and detected:
             best, best_xp, best_W = np.inf, None, None
             for mv in MOVES:
@@ -247,7 +232,6 @@ if __name__ == "__main__":
         # "lawnmower_rev",
         # "emgr",
         "emgr_anchor",
-        # "svd",
     ]
     for policy in policy_list:
         cand, log = run(policy)
