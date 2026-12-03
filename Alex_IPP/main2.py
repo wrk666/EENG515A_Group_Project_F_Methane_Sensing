@@ -8,12 +8,10 @@ Run:  python online_main.py
 
 import numpy as np
 
-from Alex_IPP.path_planner import choose_next_position
-
 from Ruikun_Sensing.ParticleClass import Particle
 from Ruikun_Sensing.GridCellClass import GridCell
 from Ruikun_Sensing.SrmEstimator import SrmEstimator
-from Ruikun_Sensing.EmgrEstimator import EmgrEstimator
+from Alex_IPP.EmgrEstimator2 import EmgrEstimator
 from Ruikun_Sensing.QMetrics import q_metrics, print_q_report
 # from main import (SOURCE_XY, Q_TRUE, WIND, MEAS_Z, X_MIN, X_MAX, Y_MIN, Y_MAX,
 #                   LEG_SPACING, SAMPLE_SPACING, SEED, lawnmower, candidate_grid)
@@ -53,7 +51,7 @@ def candidate_grid(n=N_GRID):
     gx, gy = np.meshgrid(np.arange(X_MIN + dx / 2, X_MAX, dx), np.arange(Y_MIN + dy / 2, Y_MAX, dy))
     return np.column_stack([gx.ravel(), gy.ravel()])
 
-def build_estimators(p):
+def build_estimators(p, cp=0.0):
     cand = candidate_grid()
     cells = []
     for c in cand:
@@ -61,8 +59,9 @@ def build_estimators(p):
         cell.addParticle(Particle(source_pos=c, params=[1.0, c[0], c[1], 0]))
         cells.append(cell)
     srm = SrmEstimator(cells, p, lambda_reg=RIDGE_BETA, dx=2, dy=2, dz=1)
-    return cand, srm, EmgrEstimator(srm)
+    return cand, srm, EmgrEstimator(srm, cp=cp)  
 
+# cp=0.0 disables the condition-number penalty in the EMGR score.
 
 def boundary_and_visit(xp, visit_map):
     b = 1 / (xp[0] + 1) + 1 / (200 - xp[0] + 1) + 1 / (xp[1] + 1) + 1 / (200 - xp[1] + 1)
@@ -150,11 +149,11 @@ def make_training_flights(n_flights=60, seed=1):
 
 
 
-def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None):
+def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None, cp=0.0):
     denoiser = denoiser or IdentityDenoiser()               # pass a FRESH instance per run (it keeps history)
     rng = np.random.default_rng(seed)
     p = Particle(source_pos=SOURCE_XY, params=[Q_TRUE, SOURCE_XY[0], SOURCE_XY[1], 0])
-    cand, srm, emgr = build_estimators(p)
+    cand, srm, emgr = build_estimators(p, cp=cp)
 
     path = lawnmower(X_MIN, X_MAX, Y_MIN, Y_MAX, LEG_SPACING, SAMPLE_SPACING, MEAS_Z)
     if policy != "lawnmower":
@@ -172,8 +171,7 @@ def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None):
         # 2. TODO: denoise it (Skylor's part): see the DENOISER INTERFACE above
         y = denoiser.update(y_raw)
         # 3. TODO: update Q_hat (RLS) with it: Kevin's part, you can refer to function "rlsUpdate" in SrmEstimator.py
-        row = srm.getCachedSrm(xm, WIND)
-        srm.rlsUpdate(row, y)
+        srm.rlsUpdate(srm.getCachedSrm(xm, WIND), y)
         visit_map[int(xm[0] // 2), int(xm[1] // 2)] += 1
         if y > DETECT_PPM:
             detected = True
@@ -226,16 +224,15 @@ def report(name, log, steps=(300, 600, 900, 1200, 1600, N_STEPS)):
 
 
 if __name__ == "__main__":
-    #Choose different policy to compare.
-    policy_list = [
-        "lawnmower",
-        # "lawnmower_rev",
-        # "emgr",
-        "emgr_anchor",
-    ]
-    for policy in policy_list:
-        cand, log = run(policy)
-        report(policy, log)
+        # Run the lawnmower reference once.
+    _, log = run("lawnmower", seed=SEED)
+    report("lawnmower", log)
+    print_q_report(log["Q_hat"], Q_TRUE, log["grid_cells"], SOURCE_XY)
+
+    # Compare four condition-number weights using the same noise seed.
+    for cp in (0.0, 0.25, 0.5, 1.0):
+        _, log = run("emgr_anchor", seed=SEED, cp=cp)
+        report(f"emgr_anchor, cp={cp:g}", log)
         print_q_report(log["Q_hat"], Q_TRUE, log["grid_cells"], SOURCE_XY)
 
     # Skylor's test bench: same flight, with and without the denoiser (policy "lawnmower": the example PCA is trained on it)
