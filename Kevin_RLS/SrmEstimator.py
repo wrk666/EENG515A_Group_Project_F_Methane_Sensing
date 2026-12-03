@@ -54,26 +54,41 @@ class SrmEstimator:
         return g.reshape(1, -1) # Convert to a np array row
 
 ###################################### Comment this function and define your own function below
-    # Used to solve for Q; L2 is equation (18)
-    # @ is matrix multiplication in linear algebra, * is element-wise multiplication
+# Used to solve for Q; L2 is equation (18)
+# @ is matrix multiplication in linear algebra, * is element-wise multiplication
     def rlsUpdate(self, g, c):
-        """
-        Corresponds to the MATLAB L2 RLS:
-        ri = 1 + gPg'
-        ki = P g' / ri
-        Q = Q + ki * (c - gQ)
-        P = P - ki ki' * ri
-        """
+
         g = g.reshape(1, -1)
 
-        ri = 1 + g @ self.P_ @ g.T  # Denominator of the second term of eq 18
-        ki = self.P_ @g.T / ri  # Left part of the second term of eq 18 as a whole
-        ei = c - g @ self.Q_    # Residual, the right part of the second term of eq 18
+        ri = 1 + g @ self.P_ @ g.T
+        ki = self.P_ @ g.T / ri
+        ei = c - g @ self.Q_
 
-        # The estimated Q has no physical dimension; it is a normalized source weight / source intensity coefficient.
-        # The dimension is in fact already contained in g, consistent with the unit (ppm) of the final MOABS-generated data
-        self.Q_ = self.Q_ + ki * ei # Overall update of eq 1
-        self.P_ = self.P_ - ki @ ki.T * ri  # eq 17; multiplying by the transpose introduces an extra denominator, so multiply by ri to cancel it
+        self.Q_ = self.Q_ + ki * ei
+        self.P_ = self.P_ - ki @ ki.T * ri
+    def lassoUpdate(self, g, c):
+        from sklearn.linear_model import Lasso
+
+        if not hasattr(self, "H_history"):
+            self.H_history = []
+            self.y_history = []
+
+        self.H_history.append(g.ravel().copy())
+        self.y_history.append(float(np.asarray(c).item()))
+
+        H = np.array(self.H_history)
+        y = np.array(self.y_history)
+
+        model = Lasso(alpha=0.001,
+              fit_intercept=False,
+              positive=True,
+              max_iter=10000,
+              tol=0.001)
+
+        model.fit(H, y)
+
+        self.Q_ = model.coef_.reshape(-1, 1)
+
 
 
 
@@ -187,4 +202,4 @@ class SrmEstimator:
         c = Q_true * self.true_particle_.getModelOutput(xm, wind)
         c += noise * np.random.randn()
         output = np.concatenate((wind, np.array([c])), axis=0)  # [u, v, c], aligned with the lookup format
-        return output
+ #       return output
