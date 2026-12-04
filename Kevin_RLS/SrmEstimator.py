@@ -56,39 +56,63 @@ class SrmEstimator:
 ###################################### Comment this function and define your own function below
 # Used to solve for Q; L2 is equation (18)
 # @ is matrix multiplication in linear algebra, * is element-wise multiplication
+    # ===================== Kevin: tuning knobs =====================
+    # Ridge lambda is set in main.py: RIDGE_BETA -> lambda_reg -> P0 = I / lambda_reg
+    METHOD = 'ridge'          # 'ridge' (L2 / RLS) or 'lasso' (L1)
+    NOISE_R = 1.0             # sensor noise variance (the "1" in ri); effective lambda = NOISE_R * lambda_reg
+    LASSO_ALPHA_REL = 1e-2    # lasso strength as a fraction of the alpha that zeroes every cell (1e-4 ... 3e-1)
+    LASSO_DEBIAS = True       # refit the cells lasso picks without the penalty (fixes low rates)
+    LASSO_REFIT_EVERY = 10    # refit lasso every k samples, for speed
+
+    # Covariance update, shared by both methods
+    def _updateP(self, g):
+        Pg = self.P_ @ g.T
+        ri = self.NOISE_R + (g @ Pg).item()
+        k = Pg / ri
+        self.P_ = self.P_ - k @ Pg.T
+        self.P_ = 0.5 * (self.P_ + self.P_.T)     # keep P symmetric
+        return k
+
+    # L2 / ridge via recursive least squares (main.py calls this)
     def rlsUpdate(self, g, c):
+        if self.METHOD == 'lasso':
+            return self.lassoUpdate(g, c)
+        g = np.asarray(g, dtype=float).reshape(1, -1)
+        c = float(np.asarray(c).item())
+        if not hasattr(self, 'Q_raw_'):
+            self.Q_raw_ = np.zeros((self.n_, 1))
+        ei = c - (g @ self.Q_raw_).item()         # surprise
+        k = self._updateP(g)
+        self.Q_raw_ = self.Q_raw_ + k * ei        # unclipped state keeps RLS exact
+        self.Q_ = np.maximum(self.Q_raw_, 0)      # no negative leaks
 
-        g = g.reshape(1, -1)
-
-        ri = 1 + g @ self.P_ @ g.T
-        ki = self.P_ @ g.T / ri
-        ei = c - g @ self.Q_
-
-        self.Q_ = self.Q_ + ki * ei
-        self.P_ = self.P_ - ki @ ki.T * ri
+    # L1 / lasso, re-solved on all samples so far
     def lassoUpdate(self, g, c):
         from sklearn.linear_model import Lasso
+        from scipy.optimize import nnls
 
-        if not hasattr(self, "H_history"):
-            self.H_history = []
-            self.y_history = []
-
+        g = np.asarray(g, dtype=float).reshape(1, -1)
+        if not hasattr(self, 'H_history'):
+            self.H_history, self.y_history = [], []
+            self.lasso_ = Lasso(alpha=1.0, fit_intercept=False, positive=True,
+                                max_iter=20000, tol=1e-4, warm_start=True)
         self.H_history.append(g.ravel().copy())
         self.y_history.append(float(np.asarray(c).item()))
+        self._updateP(g)                          # keeps getState() uncertainty meaningful
 
-        H = np.array(self.H_history)
-        y = np.array(self.y_history)
-
-        model = Lasso(alpha=0.001,
-              fit_intercept=False,
-              positive=True,
-              max_iter=10000,
-              tol=0.001)
-
-        model.fit(H, y)
-
-        self.Q_ = model.coef_.reshape(-1, 1)
-
+        n = len(self.y_history)
+        if n % self.LASSO_REFIT_EVERY:
+            return
+        H, y = np.asarray(self.H_history), np.asarray(self.y_history)
+        alpha_max = max(float((H.T @ y).max()) / n, 1e-300)
+        self.lasso_.set_params(alpha=self.LASSO_ALPHA_REL * alpha_max)
+        self.lasso_.fit(H, y)
+        q = self.lasso_.coef_.copy()
+        if self.LASSO_DEBIAS and (q > 0).any():
+            s = np.flatnonzero(q > 0)
+            q = np.zeros_like(q)
+            q[s] = nnls(H[:, s], y)[0]
+        self.Q_ = q.reshape(-1, 1)
 
 
 
@@ -202,4 +226,4 @@ class SrmEstimator:
         c = Q_true * self.true_particle_.getModelOutput(xm, wind)
         c += noise * np.random.randn()
         output = np.concatenate((wind, np.array([c])), axis=0)  # [u, v, c], aligned with the lookup format
- #       return output
+        return output
