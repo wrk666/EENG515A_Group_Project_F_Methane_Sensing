@@ -148,11 +148,11 @@ def make_training_flights(n_flights=60, seed=1):
 
 
 
-def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None):
+def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None, cp=0.0):
     denoiser = denoiser or IdentityDenoiser()               # pass a FRESH instance per run (it keeps history)
     rng = np.random.default_rng(seed)
     p = Particle(source_pos=SOURCE_XY, params=[Q_TRUE, SOURCE_XY[0], SOURCE_XY[1], 0])
-    cand, srm, emgr = build_estimators(p)
+    cand, srm, emgr = build_estimators(p, cp=cp)
 
     path = lawnmower(X_MIN, X_MAX, Y_MIN, Y_MAX, LEG_SPACING, SAMPLE_SPACING, MEAS_Z)
     if policy != "lawnmower":

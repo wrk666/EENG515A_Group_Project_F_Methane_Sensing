@@ -58,33 +58,6 @@ class EmgrEstimator():
     def update_W(self, W):
         self.W_ = W
 
-    # TODO: This is my previous research code for Alex's reference.
-    # For svd here, I use lib function np.linalg.svd, you can implement your own version in a new function,
-    # For socre, the score calculation now follows the definition of J(x) in the paper, you can try add condition number into J(x), so that the code would be
-    # condition_number = np.max(np.linalg.svd(W + ew * np.eye(2), compute_uv=False)) / min_svd
-    # score = (-self.ap_ * np.log(detW) + self.bp_ / min_svd + self.cp_ * condition_number )
-    # You can define and tune the weight "self.cp_" according to the performance. If the performance cannot be better, we can just use the current version.
-    def compute_score(self, W, record_met=False):
-
-        ew = self.ew_
-
-        detW = np.linalg.det(W + ew * np.eye(2))
-
-        s = np.linalg.svd(W + ew * np.eye(2), compute_uv=False)
-
-        min_svd, cond = s.min(), s.max() / s.min()
-
-        score = (-self.ap_ * np.log(detW) + self.bp_ / min_svd)
-
-        # record some metric
-        if record_met:
-            self.score_history_.append(score)
-            self.det_history_.append(detW)
-            self.min_svd_history_.append(min_svd)
-
-        return score
-
-    #TODO: You can define a new function to compute score at here, and then call this function in function step:
     def compute_score_2(self, W, record_met=False):
 
         ew = self.ew_
@@ -104,8 +77,6 @@ class EmgrEstimator():
             self.min_svd_history_.append(min_svd)
             self.cond_history_.append(cond)
         return score
-
-
 
     def step(self, xm, wind, update_W=False, record_met=False):
         phi = self.compute_gradient(xm, wind)
