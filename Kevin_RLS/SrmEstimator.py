@@ -58,7 +58,7 @@ class SrmEstimator:
 # @ is matrix multiplication in linear algebra, * is element-wise multiplication
     # ===================== Kevin: tuning knobs =====================
     METHOD = 'lasso'          # 'ridge' (L2 / RLS) or 'lasso' (L1)
-    RIDGE_LAMBDA = 1e-3       # ridge penalty; tune on a log scale 1e-7 ... 1e-1 (1e-12 ~ no regularization)
+    #RIDGE_LAMBDA = 1e-3      # Ridge beta controlled through main.py
     NOISE_R = 1.0             # sensor noise variance; only scales P (error bars), not Q
     LASSO_ALPHA_REL = 1e-2    # lasso strength as a fraction of the alpha that zeroes every cell (1e-4 ... 3e-1)
     LASSO_DEBIAS = True       # refit the cells lasso picks without the penalty (fixes low rates)
