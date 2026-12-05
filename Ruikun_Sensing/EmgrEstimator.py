@@ -12,9 +12,9 @@ class EmgrEstimator():
         self.W_gamma_ = 0.99   #forgetting factor of W, otherwise, W will always increase.
                                 #1/(1-gamma)=approximated window size，when 0.995 it's 200 steps' window,0.98=50steps，0.95 approximately equals to 20 steps
 
-        self.ap_ = ap
-        self.bp_ = bp   #can sweep this weights in {1e-4,1e-3,1e-2, 1e-1, 1}
-        self.cp_ = cp   #can sweep this weights in {0, 0.25, 0.5, 1}
+        self.ap_ = ap   #sweep {0.5, 1, 2}
+        self.bp_ = bp   #sweep {1e-5, 1e-4, 1e-3, 1e-2, 0.1}
+        self.cp_ = cp   #sweep {0, 0.25, 0.5, 1, 2}
         self.ew_ = ew
 
         self.W_ = np.zeros((2, 2))
@@ -83,8 +83,7 @@ class EmgrEstimator():
 
         W = self.calculate_W(phi, update_W)
 
-        score = self.compute_score(W, record_met)
-        # score = self.compute_score_2(W, record_met)
+        score = self.compute_score_2(W, record_met)
 
         return {
             "phi": phi,

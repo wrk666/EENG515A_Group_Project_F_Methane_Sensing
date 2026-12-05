@@ -51,7 +51,7 @@ def candidate_grid(n=N_GRID):
     gx, gy = np.meshgrid(np.arange(X_MIN + dx / 2, X_MAX, dx), np.arange(Y_MIN + dy / 2, Y_MAX, dy))
     return np.column_stack([gx.ravel(), gy.ravel()])
 
-def build_estimators(p):
+def build_estimators(p, cp=0.0, bp=1e-4, ap=1.0):
     cand = candidate_grid()
     cells = []
     for c in cand:
@@ -59,7 +59,7 @@ def build_estimators(p):
         cell.addParticle(Particle(source_pos=c, params=[1.0, c[0], c[1], 0]))
         cells.append(cell)
     srm = SrmEstimator(cells, p, lambda_reg=RIDGE_BETA, dx=2, dy=2, dz=1)
-    return cand, srm, EmgrEstimator(srm)
+    return cand, srm, EmgrEstimator(srm, cp=cp, bp=bp, ap=ap)
 
 
 def boundary_and_visit(xp, visit_map):
@@ -148,11 +148,11 @@ def make_training_flights(n_flights=60, seed=1):
 
 
 
-def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None, cp=0.0):
+def run(policy, seed=SEED, n_steps=N_STEPS, denoiser=None, cp=0.0, bp=1e-4, ap=1.0):
     denoiser = denoiser or IdentityDenoiser()               # pass a FRESH instance per run (it keeps history)
     rng = np.random.default_rng(seed)
     p = Particle(source_pos=SOURCE_XY, params=[Q_TRUE, SOURCE_XY[0], SOURCE_XY[1], 0])
-    cand, srm, emgr = build_estimators(p, cp=cp)
+    cand, srm, emgr = build_estimators(p, cp=cp, bp=bp, ap=ap)
 
     path = lawnmower(X_MIN, X_MAX, Y_MIN, Y_MAX, LEG_SPACING, SAMPLE_SPACING, MEAS_Z)
     if policy != "lawnmower":
@@ -233,6 +233,10 @@ if __name__ == "__main__":
     for policy in policy_list:
         cand, log = run(policy)
         report(policy, log)
+        print_q_report(log["Q_hat"], Q_TRUE, log["grid_cells"], SOURCE_XY)
+
+        cand, log = run("emgr_anchor", ap=0.5, bp=1e-4, cp=0.25)                # Ideal weights from the sweep (see Alex_IPP/emgr_ap_bp_cp_sweep.csv)
+        report("emgr_anchor (tuned)", log)
         print_q_report(log["Q_hat"], Q_TRUE, log["grid_cells"], SOURCE_XY)
 
     # Skylor's test bench: same flight, with and without the denoiser (policy "lawnmower": the example PCA is trained on it)

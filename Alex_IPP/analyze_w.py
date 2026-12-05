@@ -1,4 +1,4 @@
-"""Compare Gramian diagnostics and leak errors for matched EMGR flights.
+"""Compare Gramian diagnostics and leak errors across EMGR scoring weights.
 
 Place in Alex_IPP and run from the project root:
     python -m Alex_IPP.analyze_w
@@ -8,19 +8,11 @@ import argparse
 import csv
 from itertools import product
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 from threadpoolctl import threadpool_limits
 
 import main as simulation
-from Alex_IPP.EmgrEstimator2 import EmgrEstimator
-
-
-class SweepEstimator(EmgrEstimator):
-    """Use the experimental score even if step calls compute_score."""
-
-    compute_score = EmgrEstimator.compute_score_2
 
 
 def analyze_flight(log, srm, estimator, checkpoints):
@@ -57,15 +49,16 @@ def analyze_flight(log, srm, estimator, checkpoints):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bp", type=float, nargs="+", default=[1e-4])
-    parser.add_argument("--cp", type=float, nargs="+", default=[0, 0.25, 1])
+    parser.add_argument("--ap", type=float, nargs="+", default=[0.5, 1.0, 2.0])
+    parser.add_argument("--bp", type=float, nargs="+", default=[1e-5, 1e-4, 1e-3, 0.1])
+    parser.add_argument("--cp", type=float, nargs="+", default=[0.0, 0.25, 0.5, 1.0, 2.0])
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3])
     parser.add_argument("--steps", type=int, default=simulation.N_STEPS)
     parser.add_argument("--output", type=Path, default=Path(__file__).with_name("w_analysis_results.csv"))
     args = parser.parse_args()
     if not 1 <= args.steps <= simulation.N_STEPS:
         parser.error(f"--steps must be between 1 and {simulation.N_STEPS}")
-    if any(not np.isfinite(weight) or weight < 0 for weight in args.bp + args.cp):
+    if any(not np.isfinite(weight) or weight < 0 for weight in args.ap + args.bp + args.cp):
         parser.error("weights must be finite and nonnegative")
     if any(seed < 0 for seed in args.seeds):
         parser.error("seeds must be nonnegative")
@@ -77,21 +70,17 @@ def main():
     with threadpool_limits(limits=1, user_api="blas"):
         with args.output.open("w", newline="", encoding="utf-8") as output:
             writer = None
-            for seed, bp, cp in product(args.seeds, args.bp, args.cp):
-                print(f"Running seed={seed}, bp={bp:g}, cp={cp:g}", flush=True)
-
-                def make_estimator(srm, **settings):
-                    settings.update(bp=bp, cp=cp)
-                    return SweepEstimator(srm, **settings)
-
-                with patch.object(simulation, "EmgrEstimator", make_estimator):
-                    _, log = simulation.run("emgr_anchor", seed=seed, n_steps=args.steps)
-                    x, y = simulation.SOURCE_XY
-                    plume = simulation.Particle(source_pos=(x, y), params=[simulation.Q_TRUE, x, y, 0])
-                    _, srm, estimator = simulation.build_estimators(plume)
+            for seed, ap, bp, cp in product(args.seeds, args.ap, args.bp, args.cp):
+                print(f"Running seed={seed}, ap={ap:g}, bp={bp:g}, cp={cp:g}", flush=True)
+                _, log = simulation.run(
+                    "emgr_anchor", seed=seed, n_steps=args.steps, ap=ap, bp=bp, cp=cp
+                )
+                x, y = simulation.SOURCE_XY
+                plume = simulation.Particle(source_pos=(x, y), params=[simulation.Q_TRUE, x, y, 0])
+                _, srm, estimator = simulation.build_estimators(plume, ap=ap, bp=bp, cp=cp)
 
                 for metrics in analyze_flight(log, srm, estimator, checkpoints):
-                    row = {"seed": seed, "bp": bp, "cp": cp, **metrics}
+                    row = {"seed": seed, "ap": ap, "bp": bp, "cp": cp, **metrics}
                     if writer is None:
                         writer = csv.DictWriter(output, fieldnames=list(row))
                         writer.writeheader()
