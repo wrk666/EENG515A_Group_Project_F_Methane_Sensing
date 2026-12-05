@@ -1,7 +1,7 @@
 import copy
 
 import numpy as np
-from Ruikun_Sensing.SrmEstimator import SrmEstimator
+from Kevin_RLS.SrmEstimator import SrmEstimator
 
 class EmgrEstimator():
     def __init__(self, srm_estimator, dt=1.0, d=2.0, ap=1.0, bp=1e-4, cp= 1, ew=1e-16):
