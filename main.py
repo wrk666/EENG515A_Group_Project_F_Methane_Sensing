@@ -10,11 +10,9 @@ import numpy as np
 
 from Ruikun_Sensing.ParticleClass import Particle
 from Ruikun_Sensing.GridCellClass import GridCell
-from Ruikun_Sensing.SrmEstimator import SrmEstimator
+from Kevin_RLS.SrmEstimator import SrmEstimator
 from Ruikun_Sensing.EmgrEstimator import EmgrEstimator
 from Ruikun_Sensing.QMetrics import q_metrics, print_q_report
-# from main import (SOURCE_XY, Q_TRUE, WIND, MEAS_Z, X_MIN, X_MAX, Y_MIN, Y_MAX,
-#                   LEG_SPACING, SAMPLE_SPACING, SEED, lawnmower, candidate_grid)
 
 SOURCE_XY = (80.0, 60.0)          # true source location [m]
 Q_TRUE = 0.0349                   # true emission rate [g/s] (controlled-release rate in the paper)
